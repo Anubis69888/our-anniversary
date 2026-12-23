@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Interactive 3D Lanyard Card</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0c0d10;
+      --surface: #16181f;
+      --accent: #e13b4b;
+      --text: #f5f5f7;
+      --muted: #989ba6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: radial-gradient(circle at 65% 25%, #1d1f29 0%, #0c0d10 60%, #07080a 100%);
+      color: var(--text);
+      font-family: 'Prompt', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Subtle grid background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+    }
+
+    /* Info text on the left */
+    .hero-info {
+      position: fixed;
+      left: clamp(1.25rem, 6vw, 5rem);
+      bottom: clamp(1.5rem, 8vh, 4rem);
+      max-width: 360px;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .hero-info .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.3rem 0.85rem;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.12);
+      font-size: 0.78rem;
+      color: #a9e6b8;
+      margin-bottom: 0.85rem;
+    }
+    .hero-info .pill::before {
+      content: '';
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #4ade80;
+      box-shadow: 0 0 10px #4ade80;
+    }
+    .hero-info h1 {
+      font-size: clamp(2rem, 5vw, 3.2rem);
+      line-height: 1.08;
+      font-weight: 700;
+      margin-bottom: 0.6rem;
+    }
+    .hero-info p {
+      font-size: 0.9rem;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .controls {
+      position: fixed;
+      left: clamp(1.25rem, 6vw, 5rem);
+      top: 1.5rem;
+      display: flex;
+      gap: 0.6rem;
+      z-index: 20;
+    }
+    .ctrl-btn {
+      padding: 0.55rem 1.1rem;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(22, 24, 31, 0.72);
+      backdrop-filter: blur(10px);
+      color: #fff;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .ctrl-btn:hover { background: rgba(255,255,255,0.14); transform: translateY(-1px); }
+    .ctrl-btn:active { transform: scale(0.96); }
+
+    /* Dynamic SVG Lanyard strap */
+    #strapSvg {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    /* 3D Card stage */
+    .card-stage {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 260px;
+      height: 370px;
+      transform-origin: center top;
+      perspective: 1200px;
+      z-index: 10;
+      cursor: grab;
+      will-change: transform;
+    }
+    .card-stage:active { cursor: grabbing; }
+
+    /* Metal clip attached to top of card */
+    .clip {
+      position: absolute;
+      left: 50%;
+      top: -22px;
+      transform: translateX(-50%);
+      width: 34px;
+      height: 32px;
+      border-radius: 6px 6px 4px 4px;
+      background: linear-gradient(135deg, #d8dce2 0%, #7f8691 45%, #e5e8ed 100%);
+      box-shadow: 0 4px 10px rgba(0,0,0,0.45);
+      z-index: 4;
+    }
+    .clip::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: 6px;
+      transform: translateX(-50%);
+      width: 18px;
+      height: 6px;
+      border-radius: 3px;
+      background: #23262e;
+    }
+
+    .card-3d {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
+
+    .card-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow:
+        0 28px 65px rgba(0, 0, 0, 0.58),
+        0 0 0 1px rgba(255, 255, 255, 0.25);
+    }
+
+    /* Front side */
+    .card-front {
+      background: linear-gradient(160deg, #ffffff 0%, #f1f2f5 100%);
+      color: #111318;
+      padding: 16px 18px 20px;
+      display: flex;
+      flex-direction: column;
+    }
+    .lanyard-slot {
+      width: 58px;
+      height: 12px;
+      border-radius: 999px;
+      background: #14161c;
+      margin: 0 auto 12px;
+      box-shadow: inset 0 2px 4px rgba(0,0,0,0.5);
+    }
+    .card-top-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.65rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: #6b7280;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+    }
+    .photo-frame {
+      position: relative;
+      width: 100%;
+      height: 190px;
+      border-radius: 14px;
+      overflow: hidden;
+      background: linear-gradient(145deg, #1b2a4a, #2c3e6b);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.12);
+      margin-bottom: 14px;
+    }
+    .photo-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none;
+    }
+    .photo-frame .tag {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      background: rgba(12, 13, 16, 0.58);
+      backdrop-filter: blur(6px);
+      color: #fff;
+      font-size: 0.65rem;
+      letter-spacing: 0.05em;
+    }
+    .card-role {
+      font-size: 0.68rem;
+      font-weight: 600;
+      color: var(--accent);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .card-name {
+      font-size: 1.45rem;
+      font-weight: 700;
+      line-height: 1.15;
+      color: #0e1015;
+      margin-top: 2px;
+    }
+    .card-bottom {
+      margin-top: auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .barcode {
+      width: 96px;
+      height: 22px;
+      background: repeating-linear-gradient(
+        90deg,
+        #111318 0px, #111318 2px,
+        transparent 2px, transparent 5px,
+        #111318 5px, #111318 6px,
+        transparent 6px, transparent 9px,
+        #111318 9px, #111318 12px,
+        transparent 12px, transparent 14px
+      );
+      opacity: 0.85;
+    }
+    .card-id {
+      font-size: 0.65rem;
+      color: #6b7280;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+    }
+
+    /* Back side */
+    .card-back {
+      background: linear-gradient(155deg, #16181f 0%, #0d0e13 100%);
+      color: #f5f5f7;
+      transform: rotateY(180deg);
+      padding: 16px 20px 22px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+    .card-back .lanyard-slot {
+      background: #050608;
+      box-shadow: inset 0 2px 4px rgba(0,0,0,0.8), 0 1px 0 rgba(255,255,255,0.12);
+    }
+    .back-stripe {
+      width: calc(100% + 40px);
+      height: 36px;
+      background: linear-gradient(90deg, #b82534, #e13b4b, #b82534);
+      margin: 6px -20px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.68rem;
+      letter-spacing: 0.22em;
+      font-weight: 600;
+      color: rgba(255,255,255,0.92);
+    }
+    .back-title {
+      font-size: 1.2rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    .back-msg {
+      font-size: 0.86rem;
+      color: #c2c5d0;
+      line-height: 1.65;
+      margin-bottom: 18px;
+    }
+    .qr-box {
+      width: 92px;
+      height: 92px;
+      border-radius: 14px;
+      background: #fff;
+      padding: 10px;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 3px;
+      margin-bottom: 14px;
+    }
+    .qr-box span {
+      background: #111318;
+      border-radius: 2px;
+    }
+    .qr-box span.off { background: transparent; }
+    .back-foot {
+      margin-top: auto;
+      font-size: 0.7rem;
+      color: #7c808e;
+      letter-spacing: 0.08em;
+    }
+
+    /* Dynamic holographic glare */
+    .glare {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      border-radius: 22px;
+      mix-blend-mode: overlay;
+      opacity: 0.65;
+      background: radial-gradient(circle at 50% 30%, rgba(255,255,255,0.65), transparent 60%);
+    }
+
+    @media (max-width: 640px) {
+      .hero-info {
+        left: 1.25rem;
+        right: 1.25rem;
+        bottom: 1.25rem;
+        max-width: none;
+      }
+      .hero-info h1 { font-size: 1.75rem; }
+      .card-stage {
+        width: 230px;
+        height: 328px;
+      }
+      .photo-frame { height: 158px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="controls">
+    <button class="ctrl-btn" id="flipBtn" type="button">🔄 พลิกการ์ด 3D</button>
+    <button class="ctrl-btn" id="swingBtn" type="button">💨 เหวี่ยงการ์ด</button>
+  </div>
+
+  <div class="hero-info">
+    <div class="pill">Interactive 3D Physics</div>
+    <h1>3D Lanyard Card</h1>
+    <p>ลองใช้เมาส์หรือนิ้ว <strong>ลากแล้วเหวี่ยงการ์ด</strong> ได้เลย การ์ดจะแกว่งตามแรงฟิสิกส์จริง และกดปุ่ม <strong>“พลิกการ์ด 3D”</strong> (หรือแตะสองครั้ง) เพื่อดูด้านหลังครับ</p>
+  </div>
+
+  <!-- Lanyard strap SVG -->
+  <svg id="strapSvg">
+    <defs>
+      <linearGradient id="strapGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#9e1b29" />
+        <stop offset="50%" stop-color="#e13b4b" />
+        <stop offset="100%" stop-color="#9e1b29" />
+      </linearGradient>
+    </defs>
+    <path id="strapShadow" stroke="rgba(0,0,0,0.45)" stroke-width="26" stroke-linecap="round" fill="none" />
+    <path id="strapPath" stroke="url(#strapGrad)" stroke-width="22" stroke-linecap="round" fill="none" />
+    <path id="strapDash" stroke="rgba(255,255,255,0.22)" stroke-width="2" stroke-dasharray="6 10" fill="none" />
+  </svg>
+
+  <!-- Hanging 3D Card -->
+  <div class="card-stage" id="cardStage">
+    <div class="clip"></div>
+    <div class="card-3d" id="card3d">
+      <!-- Front -->
+      <div class="card-face card-front">
+        <div class="lanyard-slot"></div>
+        <div class="card-top-meta">
+          <span>PASS · 2026</span>
+          <span>● LIVE</span>
+        </div>
+        <div class="photo-frame">
+          <img src="images/hero.jpg" alt="Card Artwork" />
+          <div class="tag">3D INTERACTIVE</div>
+        </div>
+        <div class="card-role">SPECIAL EDITION</div>
+        <div class="card-name">Anubis Card</div>
+        <div class="card-bottom">
+          <div class="barcode"></div>
+          <div class="card-id">NO. 001</div>
+        </div>
+        <div class="glare" id="glareFront"></div>
+      </div>
+
+      <!-- Back -->
+      <div class="card-face card-back">
+        <div class="lanyard-slot"></div>
+        <div class="back-stripe">AUTHENTIC · 3D PASS</div>
+        <div class="back-title">ด้านหลังการ์ด ✨</div>
+        <div class="back-msg">
+          สามารถใส่ข้อความพิเศษ, วันครบรอบ, รูปคู่ หรือ QR Code ที่สแกนไปหน้าเว็บหรือเพลงได้ตามต้องการเลยครับ
+        </div>
+        <div class="qr-box" aria-hidden="true">
+          <span></span><span></span><span></span><span class="off"></span><span></span>
+          <span></span><span class="off"></span><span></span><span></span><span class="off"></span>
+          <span></span><span></span><span></span><span class="off"></span><span></span>
+          <span class="off"></span><span></span><span class="off"></span><span></span><span></span>
+          <span></span><span class="off"></span><span></span><span></span><span></span>
+        </div>
+        <div class="back-foot">TAP TWICE TO FLIP BACK</div>
+        <div class="glare" id="glareBack"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const stage = document.getElementById('cardStage');
+    const card3d = document.getElementById('card3d');
+    const strapPath = document.getElementById('strapPath');
+    const strapShadow = document.getElementById('strapShadow');
+    const strapDash = document.getElementById('strapDash');
+    const glareFront = document.getElementById('glareFront');
+    const glareBack = document.getElementById('glareBack');
+
+    let W = window.innerWidth;
+    let H = window.innerHeight;
+    let anchorX = W > 640 ? W * 0.68 : W * 0.5;
+    let restLen = W > 640 ? 155 : 120;
+
+    // Physics state (spring-pendulum)
+    let cardW = stage.offsetWidth;
+    let cardH = stage.offsetHeight;
+    let x = anchorX;
+    let y = restLen;
+    let vx = 0;
+    let vy = 0;
+
+    // Flip & tilt state
+    let targetFlip = 0;
+    let currentFlip = 0;
+    let tiltX = 0;
+    let tiltY = 0;
+
+    let dragging = false;
+    let dragOffX = 0;
+    let dragOffY = 0;
+    let lastTap = 0;
+
+    function updateLayout() {
+      W = window.innerWidth;
+      H = window.innerHeight;
+      anchorX = W > 640 ? W * 0.68 : W * 0.5;
+      restLen = W > 640 ? 155 : 120;
+      cardW = stage.offsetWidth;
+      cardH = stage.offsetHeight;
+    }
+    window.addEventListener('resize', updateLayout);
+
+    function toggleFlip() {
+      targetFlip = targetFlip === 0 ? 180 : 0;
+      vx += (targetFlip === 180 ? 1 : -1) * 5;
+    }
+    document.getElementById('flipBtn').addEventListener('click', toggleFlip);
+    document.getElementById('swingBtn').addEventListener('click', () => {
+      vx += (Math.random() > 0.5 ? 1 : -1) * 28;
+      vy += -6;
+    });
+
+    stage.addEventListener('pointerdown', (e) => {
+      const now = Date.now();
+      if (now - lastTap < 280) {
+        toggleFlip();
+      }
+      lastTap = now;
+      dragging = true;
+      dragOffX = e.clientX - x;
+      dragOffY = e.clientY - y;
+      stage.setPointerCapture(e.pointerId);
+    });
+
+    stage.addEventListener('pointermove', (e) => {
+      if (dragging) {
+        const nx = e.clientX - dragOffX;
+        const ny = e.clientY - dragOffY;
+        vx = (nx - x) * 0.6;
+        vy = (ny - y) * 0.6;
+        x = nx;
+        y = Math.max(40, Math.min(H - cardH * 0.4, ny));
+      }
+    });
+
+    function releaseDrag() {
+      dragging = false;
+    }
+    stage.addEventListener('pointerup', releaseDrag);
+    stage.addEventListener('pointercancel', releaseDrag);
+
+    // Subtle 3D tilt following cursor
+    window.addEventListener('pointermove', (e) => {
+      const dx = (e.clientX - x) / (W * 0.5);
+      const dy = (e.clientY - (y + cardH * 0.5)) / (H * 0.5);
+      tiltY = Math.max(-18, Math.min(18, dx * 22));
+      tiltX = Math.max(-14, Math.min(14, -dy * 16));
+      const gx = 50 + dx * 40;
+      const gy = 30 + dy * 40;
+      const glareGrad = `radial-gradient(circle at ${gx}% ${gy}%, rgba(255,255,255,0.6), transparent 58%)`;
+      glareFront.style.background = glareGrad;
+      glareBack.style.background = glareGrad;
+    });
+
+    function tick() {
+      if (!dragging) {
+        // Spring force pulling back toward hanging rest position
+        const k = 0.032;
+        const damping = 0.92;
+        const ax = (anchorX - x) * k;
+        const ay = (restLen - y) * k;
+        vx = (vx + ax) * damping;
+        vy = (vy + ay) * damping;
+        x += vx;
+        y += vy;
+      }
+
+      // Smooth 3D flip interpolation
+      currentFlip += (targetFlip - currentFlip) * 0.12;
+
+      // Pendulum swing angle proportional to horizontal offset + velocity
+      const swingAngle = Math.max(-28, Math.min(28, (anchorX - x) * 0.085 - vx * 0.65));
+
+      stage.style.transform = `translate3d(${x - cardW / 2}px, ${y}px, 0) rotate(${swingAngle}deg)`;
+      card3d.style.transform = `rotateY(${currentFlip + tiltY}deg) rotateX(${tiltX}deg)`;
+
+      // Update curved SVG strap from top edge to card clip
+      const ctrlX = (anchorX + x) / 2 + (x - anchorX) * 0.15;
+      const ctrlY = y * 0.45;
+      const d = `M ${anchorX} -10 Q ${ctrlX} ${ctrlY}, ${x} ${y - 12}`;
+      strapPath.setAttribute('d', d);
+      strapShadow.setAttribute('d', d);
+      strapDash.setAttribute('d', d);
+
+      requestAnimationFrame(tick);
+    }
+
+    // Gentle initial swing so it feels alive right away
+    vx = 18;
+    tick();
+  </script>
+</body>
+</html>
